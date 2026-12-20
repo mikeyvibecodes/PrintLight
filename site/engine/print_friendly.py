@@ -114,6 +114,55 @@ def _largest_cc_stats(mask_u8):
     )
 
 
+MARGIN_GROW = 160       # light surround: grows from near-white into soft shadows
+MIN_MARGIN = 0.03       # a light surround covers at least this much of the image
+MAX_HOLE = 0.01         # smaller shapes inside it (text, icons) are kept as well
+
+
+def _light_margin(darkest):
+    """Mask (0/1) of light areas that touch the image edge, or None.
+
+    A screenshot of a dark card on a light web page has a light surround.
+    Flipping it would turn the paper margin black, so it is kept as it is.
+    Seeds are near-white edge pixels; they grow into lighter grey shadows.
+    """
+    h, w = darkest.shape
+    edge = np.concatenate((darkest[0], darkest[-1], darkest[:, 0], darkest[:, -1]))
+    if not (edge > SCREEN_LEVEL).any():
+        return None
+    grow = cv2.compare(darkest, MARGIN_GROW, cv2.CMP_GT)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(grow, connectivity=4)
+    if count < 2:
+        return None
+    border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+    seeds = np.bincount(labels[darkest > SCREEN_LEVEL], minlength=count)
+    area = stats[:, cv2.CC_STAT_AREA]
+    min_area = MIN_MARGIN * h * w
+    keep = [int(i) for i in border
+            if i and area[i] >= min_area and seeds[i] >= 0.5 * area[i]]
+    if not keep:
+        return None
+    lut = np.zeros(count, np.uint8)
+    lut[keep] = 1
+    mask = lut[labels]
+    # Text and icons drawn on the light page are holes in the mask: keep them too.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(1 - mask, connectivity=8)
+    small = stats[:, cv2.CC_STAT_AREA] < MAX_HOLE * h * w
+    small[0] = False
+    if small.any():
+        mask[small[labels]] = 1
+    return mask
+
+
+def _is_surround(cc, w, h):
+    """True if a light component touches all four edges.
+
+    That is a light page around dark content, not a phone's app screen.
+    """
+    _, _, _, left, top, cw, ch = cc
+    return left == 0 and top == 0 and left + cw == w and top + ch == h
+
+
 def _fill_cc(labels, idx, left, top, cw, ch):
     """Return a uint8 (0/1) mask of the hole-filled component using its ROI."""
     roi_region = np.empty((ch, cw), np.uint8)
@@ -194,7 +243,8 @@ def recolour(rgb):
 
     if bright_total / size >= MIN_SCREEN:
         bright_cc = _largest_cc_stats(bright_mask)
-        if bright_cc is not None and bright_cc[2] / size >= MIN_SCREEN:
+        if (bright_cc is not None and bright_cc[2] / size >= MIN_SCREEN
+                and not _is_surround(bright_cc, w, h)):
             labels, idx, _, left, top, cw, ch = bright_cc
             keep = _fill_cc(labels, idx, left, top, cw, ch)
             out = _flip_channels(r, g, b, darkest, brightest, PHONE_CURVE, inplace=True)
@@ -247,7 +297,11 @@ def recolour(rgb):
                     out, screen_filled, s_left, s_top, s_left + s_w - 1, s_top + s_h - 1)
                 return out, "dimmed-screen"
 
-    return _flip_channels(r, g, b, darkest, brightest, FLAT_CURVE, inplace=True), "flat"
+    margin = _light_margin(darkest)
+    out = _flip_channels(r, g, b, darkest, brightest, FLAT_CURVE, inplace=True)
+    if margin is not None:
+        cv2.copyTo(rgb, margin, out)
+    return out, "flat"
 
 
 def _recolour_gray(gray):
@@ -263,7 +317,8 @@ def _recolour_gray(gray):
 
     if bright_total / size >= MIN_SCREEN:
         bright_cc = _largest_cc_stats(bright_mask)
-        if bright_cc is not None and bright_cc[2] / size >= MIN_SCREEN:
+        if (bright_cc is not None and bright_cc[2] / size >= MIN_SCREEN
+                and not _is_surround(bright_cc, w, h)):
             labels, idx, _, left, top, cw, ch = bright_cc
             keep = _fill_cc(labels, idx, left, top, cw, ch)
             out = cv2.LUT(gray, _PHONE_GRAY_LUT)
@@ -316,7 +371,11 @@ def _recolour_gray(gray):
                 )
                 return out, "dimmed-screen"
 
-    return cv2.LUT(gray, _FLAT_GRAY_LUT), "flat"
+    out = cv2.LUT(gray, _FLAT_GRAY_LUT)
+    margin = _light_margin(gray)
+    if margin is not None:
+        cv2.copyTo(gray, margin, out)
+    return out, "flat"
 
 
 # ---- Fast stream codec helpers --------------------------------------------

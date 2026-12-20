@@ -239,3 +239,17 @@ def test_command_line(tmp_path):
         capture_output=True, text=True, check=True)
     assert "flat" in result.stdout
     assert (tmp_path / "out.pdf").read_bytes().startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize("margin", [30, 60, 150])
+def test_light_page_around_a_dark_card_stays_light(margin):
+    from fixtures import dark_card_on_light_page
+    rgb = dark_card_on_light_page(margin=margin)
+    out, kind = pf.recolour(rgb.copy())
+    assert kind == "flat"
+    assert (out[:margin] == rgb[:margin]).all()               # page margin untouched
+    assert out[300, 450].min() > 240                  # card turned white
+    gray = rgb.min(axis=2)
+    gout, gkind = pf._recolour_gray(gray.copy())
+    assert gkind == "flat"
+    assert (gout[:margin] == gray[:margin]).all() and gout[300, 450] > 240

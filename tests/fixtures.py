@@ -136,3 +136,14 @@ if __name__ == "__main__":
     for name, data in all_fixtures().items():
         (target / name).write_bytes(data)
     print(f"wrote {len(all_fixtures())} fixtures to {target}")
+
+
+def dark_card_on_light_page(width=900, height=600, margin=60):
+    """A dark slide shown on a light web page, as in a screenshot of a site."""
+    rgb = np.full((height, width, 3), (245, 244, 240), np.uint8)
+    rgb[margin:height - margin, margin:width - margin] = (12, 12, 16)
+    draw = Image.fromarray(rgb)
+    pen = ImageDraw.Draw(draw)
+    pen.text((margin + 60, margin + 60), "tau = I alpha", fill=(250, 210, 80))
+    pen.text((10, 5), "Page title", fill=(20, 20, 20))     # dark text on the page
+    return np.asarray(draw).copy()
