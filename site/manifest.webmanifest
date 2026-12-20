@@ -1,0 +1,11 @@
+{
+  "name": "Print Friendly PDF",
+  "short_name": "Print Friendly",
+  "description": "Turn dark-theme screenshots in PDFs and images light, for cheap printing. Runs on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#f6f5f2",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

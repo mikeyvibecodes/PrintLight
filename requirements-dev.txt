@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.2.0
+pikepdf==10.18.5      # test fixtures + parity with the original engine
+certifi==2026.11.20   # lets scripts/fetch_vendor.py verify TLS on macOS python.org builds

@@ -1,0 +1,7 @@
+.venv/
+node_modules/
+site/vendor/
+samples/
+__pycache__/
+.pytest_cache/
+.DS_Store

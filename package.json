@@ -1,0 +1,11 @@
+{
+  "name": "print-friendly-pdf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/site.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

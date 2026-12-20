@@ -1,0 +1,7 @@
+.venv
+node_modules
+samples
+engine_ref
+site/vendor
+tests
+*.pdf
