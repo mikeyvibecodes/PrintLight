@@ -109,8 +109,15 @@ def test_matches_original_pikepdf_engine():
 
 
 @pytest.mark.parametrize("name", ["full.pdf", "real.pdf"])
-def test_real_samples_match_original_engine(name):
-    """Runs only when a real sample is present locally (samples/ is not committed)."""
+def test_real_samples_match_original_engine(name, monkeypatch):
+    """Runs only when a real sample is present locally (samples/ is not committed).
+
+    The two later additions (light page margins, tinted buttons) are switched
+    off here, so everything else must still match the original exactly.
+    """
+    monkeypatch.setattr(pf, "_tint_badges", lambda *args: None)
+    monkeypatch.setattr(pf, "_light_margin", lambda *args: None)
+    monkeypatch.setattr(pf, "_is_surround", lambda *args: False)
     path = ROOT / "samples" / name
     if not path.exists():
         pytest.skip("no local sample")
@@ -253,3 +260,19 @@ def test_light_page_around_a_dark_card_stays_light(margin):
     gout, gkind = pf._recolour_gray(gray.copy())
     assert gkind == "flat"
     assert (gout[:margin] == gray[:margin]).all() and gout[300, 450] > 240
+
+
+def test_coloured_button_with_white_text_prints_light_with_dark_text():
+    from PIL import ImageDraw
+    rgb = np.full((400, 800, 3), (12, 12, 16), np.uint8)
+    rgb[40:100, 500:760] = (66, 99, 235)                      # blue button
+    img = Image.fromarray(rgb)
+    pen = ImageDraw.Draw(img)
+    pen.rectangle((540, 60, 720, 80), fill=(255, 255, 255))   # its white label
+    pen.line((40, 200, 400, 200), fill=(250, 210, 80), width=3)  # thin yellow line
+    rgb = np.asarray(img).copy()
+    out, kind = pf.recolour(rgb.copy())
+    assert kind == "flat"
+    assert out[45, 510].min() > 150 and out[45, 510, 2] > out[45, 510, 0]  # light blue
+    assert out[70, 600].max() < 80                                          # dark label
+    assert out[200, 200].max() < 200                                        # line still flips dark

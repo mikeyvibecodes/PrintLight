@@ -36,7 +36,7 @@ worker).
 | `skipped-light` | under 25% of pixels are dark | unchanged |
 | `light-screen` | one bright region fills ≥ 30% | app screen kept (its whole rectangle), the rest flipped, grey outline |
 | `dimmed-screen` | one mid-grey region fills ≥ 30% | grey lightened, dialog kept, rest flipped |
-| `flat` | any other dark image | flipped, background pushed to white. A light page around the dark part (a screenshot of a website showing a dark slide) is kept as it is, with any text on it |
+| `flat` | any other dark image | flipped, background pushed to white. A light page around the dark part (a screenshot of a website showing a dark slide) is kept as it is, with any text on it. Coloured buttons and badges with text become a light tint with dark text |
 | `skipped-small` / `-mask` / `-unsupported` / `-flip-off` | icons, masks, odd encodings, option off | unchanged (ink saver still applies to decodable ones) |
 
 "Flipped" reverses lightness but keeps hue: `new = 255 - max - min + channel`, so blue stays blue.

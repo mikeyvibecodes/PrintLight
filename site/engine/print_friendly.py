@@ -163,6 +163,58 @@ def _is_surround(cc, w, h):
     return left == 0 and top == 0 and left + cw == w and top + ch == h
 
 
+BADGE_SAT = 60          # colour fills at least this saturated (max - min) ...
+BADGE_LEVEL = 110       # ... and at least this bright are buttons or badges
+BADGE_TINT = 0.3        # they print as a light tint of their colour
+
+
+def _tint_badges(rgb, out, brightest, darkest):
+    """Print coloured buttons and badges as a light tint, with dark text.
+
+    Flipping keeps hue and swaps lightness, so a mid-blue button with white
+    text would become dark blue with black text. A solid colour area that
+    has text or an icon inside it is tinted light instead. Thin coloured
+    text and lines, and solid shapes with nothing inside, still flip.
+    """
+    h, w = darkest.shape
+    sat = cv2.subtract(brightest, darkest)
+    colour = cv2.bitwise_and(cv2.compare(sat, BADGE_SAT, cv2.CMP_GE),
+                             cv2.compare(brightest, BADGE_LEVEL, cv2.CMP_GE))
+    if cv2.countNonZero(colour) < 0.002 * h * w:
+        return
+    k = max(7, round(min(h, w) * 0.012)) | 1
+    solid = cv2.morphologyEx(colour, cv2.MORPH_OPEN,
+                             cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    if count < 2:
+        return
+    for i in range(1, count):
+        left, top, cw, ch, area = stats[i]
+        if area < 4 * k * k:
+            continue
+        part = (labels[top:top + ch, left:left + cw] == i).astype(np.uint8)
+        contours, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        filled = np.zeros_like(part)
+        cv2.drawContours(filled, contours, -1, 1, cv2.FILLED)
+        inside = cv2.subtract(filled, part).view(bool)
+        if inside.sum() < 0.02 * area:
+            continue  # nothing drawn on it: a plain shape, which flips as usual
+        roi = rgb[top:top + ch, left:left + cw].astype(np.float32)
+        back = np.median(roi[part.view(bool)], axis=0)
+        # the text colour: the inside pixel furthest from the background
+        dist = np.linalg.norm(roi - back, axis=2)
+        ink = roi[inside][dist[inside].argmax()]
+        span = float(np.linalg.norm(ink - back))
+        if span < 60:
+            continue
+        paper = 255 - (255 - back) * BADGE_TINT
+        # light text (white on blue) prints dark; dark text stays as it is
+        text = (255 - ink.max() - ink.min() + ink) * 0.2 if ink.mean() > back.mean() else ink
+        t = np.clip(dist / span, 0, 1)[..., None]
+        blend = (paper * (1 - t) + text * t + 0.5).astype(np.uint8)
+        cv2.copyTo(blend, filled, out[top:top + ch, left:left + cw])
+
+
 def _fill_cc(labels, idx, left, top, cw, ch):
     """Return a uint8 (0/1) mask of the hole-filled component using its ROI."""
     roi_region = np.empty((ch, cw), np.uint8)
@@ -299,6 +351,7 @@ def recolour(rgb):
 
     margin = _light_margin(darkest)
     out = _flip_channels(r, g, b, darkest, brightest, FLAT_CURVE, inplace=True)
+    _tint_badges(rgb, out, brightest, darkest)
     if margin is not None:
         cv2.copyTo(rgb, margin, out)
     return out, "flat"
