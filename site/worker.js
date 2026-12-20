@@ -71,7 +71,7 @@ function isPdfBytes(u8) {
 }
 
 async function init(role = "full") {
-  const enginePromise = fetch(new URL("engine/print_friendly.py", base)).then((r) => r.text());
+  const enginePromise = fetch(new URL("engine/print_friendly.py", base), { cache: "no-cache" }).then((r) => r.text());
   const wheelPromise = role === "full" ? getWheelName() : Promise.resolve(null);
 
   const [pyodide, engine, wheel] = await Promise.all([

@@ -964,5 +964,15 @@ if (!saveData) startConverter();
 
 // Offline support: cache the site and converter after the first visit.
 if ("serviceWorker" in navigator && !params.has("nosw")) {
-  navigator.serviceWorker.register("sw.js").catch((err) => console.warn("service worker", err));
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    // A tab left open checks for a new version when it comes back into view.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") reg.update().catch(() => {});
+    });
+  }).catch((err) => console.warn("service worker", err));
+  // A new version took over: reload to get it, but never while files are listed.
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController && !userHasAddedFiles && items.length === 0) location.reload();
+  });
 }
