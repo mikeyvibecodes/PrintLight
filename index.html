@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Print Friendly: make dark screenshots printable</title>
+  <meta name="description" content="Turn black, dark-theme screenshots in PDFs and images white, so they print cheaply and clearly. Free, and your files never leave your device.">
+  <meta property="og:title" content="Print Friendly">
+  <meta property="og:description" content="Turn dark-theme screenshots in PDFs and images white for cheap, clear printing. Runs in your browser, nothing is uploaded.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mikeyvibecodes.github.io/PrintLight/">
+  <link rel="canonical" href="https://mikeyvibecodes.github.io/PrintLight/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="modulepreload" href="app.js">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="./">
+      <img src="favicon.svg" alt="" width="22" height="22">
+      Print Friendly
+    </a>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to dark mode">
+      <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+
+  <main id="main">
+    <h1>Make dark screenshots printable</h1>
+    <p class="lead">Turns the black backgrounds of Android Studio, VS Code and terminal screenshots white, so PDFs and images print cheaply and clearly.</p>
+
+    <section class="drop" id="drop" aria-label="Add files">
+      <label class="button primary big" for="picker">Choose files</label>
+      <input id="picker" class="visually-hidden" type="file" multiple
+             accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,.png,.jpg,.jpeg,.webp,.gif,.bmp">
+      <p class="drop-hint"><span class="desktop-only">or drop them here. </span><span id="limit-note">PDF, PNG, JPEG or WebP, up to 50 MB.</span></p>
+    </section>
+
+    <div class="ink-switch">
+      <input type="checkbox" id="opt-ink" role="switch">
+      <label for="opt-ink">
+        <span class="ink-title">Save extra ink</span>
+        <span class="ink-desc">Also prints black text and lines as dark grey.</span>
+      </label>
+    </div>
+
+    <section id="loader" class="loader" hidden aria-live="polite">
+      <div class="loader-row">
+        <span id="loader-text">Getting the converter ready</span>
+        <span id="loader-eta" class="muted"></span>
+      </div>
+      <div class="bar" role="progressbar" aria-labelledby="loader-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="loader-fill"></span></div>
+      <p class="muted small" id="loader-note">Only the first time, then it works offline.</p>
+      <button type="button" class="button small" id="loader-retry" hidden>Try again</button>
+    </section>
+
+    <section id="files-section" class="files-section" aria-labelledby="files-title" hidden>
+      <div class="files-head">
+        <h2 id="files-title">Files <span id="files-count" class="muted"></span></h2>
+        <div class="files-actions">
+          <button type="button" class="button small" id="zip" hidden>Download all</button>
+          <button type="button" class="button small quiet" id="clear">Clear</button>
+        </div>
+      </div>
+      <ol id="files" class="files"></ol>
+    </section>
+
+    <section class="info" aria-label="About">
+      <div>
+        <h2>Private by design</h2>
+        <p>Files are converted inside your browser and never uploaded. Nothing is stored after you close the tab.</p>
+      </div>
+      <div>
+        <h2>Printing</h2>
+        <p>Print at A4 with Actual size or 100% scale.</p>
+      </div>
+      <div>
+        <h2>Limits</h2>
+        <p>Only pictures inside a PDF are changed, so a deck with a dark drawn background stays dark. Dark photos get flipped too.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot muted small">
+    Free to use. Works offline after the first visit.
+  </footer>
+
+  <noscript><p class="noscript">This tool needs JavaScript, because it converts files in your browser.</p></noscript>
+  <div id="live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <template id="file-template">
+    <li class="file" data-state="waiting">
+      <div class="file-row">
+        <span class="status-icon" aria-hidden="true"></span>
+        <div class="file-meta">
+          <p class="file-name"></p>
+          <p class="file-sub"><span class="file-size"></span> · <span class="status-text">Waiting</span></p>
+        </div>
+        <a class="button primary small download" download hidden>Download</a>
+      </div>
+      <div class="progress" hidden>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+        <p class="progress-text muted small"></p>
+      </div>
+      <p class="file-message" hidden></p>
+      <div class="result" hidden>
+        <div class="result-bar">
+          <div class="view-toggle" role="group" aria-label="Preview">
+            <button type="button" class="view-before" aria-pressed="false">Before</button>
+            <button type="button" class="view-after" aria-pressed="true">After</button>
+          </div>
+          <div class="pager" role="group">
+            <button type="button" class="button small quiet prev" aria-label="Previous page">‹</button>
+            <span class="page-label"></span>
+            <button type="button" class="button small quiet next" aria-label="Next page">›</button>
+          </div>
+        </div>
+        <div class="compare" data-view="after">
+          <figure class="fig-before">
+            <figcaption>Before</figcaption>
+            <div class="sheet"></div>
+          </figure>
+          <figure class="fig-after">
+            <figcaption>After</figcaption>
+            <div class="sheet"></div>
+          </figure>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
