@@ -1,6 +1,6 @@
 // Offline support. Vendor files are versioned and never change: cache first.
 // Everything else: network first, cached copy when offline.
-const CACHE = "print-friendly-v5";
+const CACHE = "print-friendly-v6";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {

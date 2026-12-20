@@ -119,7 +119,7 @@ MIN_MARGIN = 0.03       # a light surround covers at least this much of the imag
 MAX_HOLE = 0.01         # smaller shapes inside it (text, icons) are kept as well
 
 
-def _light_margin(darkest):
+def _light_margin(darkest, need_edge=True):
     """Mask (0/1) of light areas that touch the image edge, or None.
 
     A screenshot of a dark card on a light web page has a light surround.
@@ -128,13 +128,16 @@ def _light_margin(darkest):
     """
     h, w = darkest.shape
     edge = np.concatenate((darkest[0], darkest[-1], darkest[:, 0], darkest[:, -1]))
-    if not (edge > SCREEN_LEVEL).any():
+    if need_edge and not (edge > SCREEN_LEVEL).any():
         return None
     grow = cv2.compare(darkest, MARGIN_GROW, cv2.CMP_GT)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(grow, connectivity=4)
     if count < 2:
         return None
-    border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+    if need_edge:
+        border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+    else:
+        border = np.arange(count)
     seeds = np.bincount(labels[darkest > SCREEN_LEVEL], minlength=count)
     area = stats[:, cv2.CC_STAT_AREA]
     min_area = MIN_MARGIN * h * w
@@ -166,6 +169,7 @@ def _is_surround(cc, w, h):
 BADGE_SAT = 60          # colour fills at least this saturated (max - min) ...
 BADGE_LEVEL = 110       # ... and at least this bright are buttons or badges
 BADGE_TINT = 0.3        # they print as a light tint of their colour
+BADGE_MIN_AREA = 0.001  # smallest button, as a share of the image
 
 
 def _tint_badges(rgb, out, brightest, darkest):
@@ -182,7 +186,7 @@ def _tint_badges(rgb, out, brightest, darkest):
                              cv2.compare(brightest, BADGE_LEVEL, cv2.CMP_GE))
     if cv2.countNonZero(colour) < 0.002 * h * w:
         return
-    k = max(7, round(min(h, w) * 0.012)) | 1
+    k = max(5, round(min(h, w) * 0.005)) | 1
     solid = cv2.morphologyEx(colour, cv2.MORPH_OPEN,
                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
@@ -190,8 +194,8 @@ def _tint_badges(rgb, out, brightest, darkest):
         return
     for i in range(1, count):
         left, top, cw, ch, area = stats[i]
-        if area < 4 * k * k:
-            continue
+        if area < max(4 * k * k, BADGE_MIN_AREA * h * w):
+            continue  # coloured letters and small marks
         part = (labels[top:top + ch, left:left + cw] == i).astype(np.uint8)
         contours, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         filled = np.zeros_like(part)
@@ -213,6 +217,19 @@ def _tint_badges(rgb, out, brightest, darkest):
         t = np.clip(dist / span, 0, 1)[..., None]
         blend = (paper * (1 - t) + text * t + 0.5).astype(np.uint8)
         cv2.copyTo(blend, filled, out[top:top + ch, left:left + cw])
+
+
+ENCLOSED_DARK = 0.10    # a light "screen" with this much dark inside is a web page
+
+
+def _encloses_dark(keep, level, size):
+    """True if a light area has a large dark area inside it.
+
+    Then it is a light web page showing a dark slide, not a phone's app
+    screen, and the dark slide inside is what needs flipping.
+    """
+    dark = cv2.compare(level, DARK_LEVEL, cv2.CMP_LT)
+    return cv2.countNonZero(cv2.bitwise_and(dark, keep)) >= ENCLOSED_DARK * size
 
 
 def _fill_cc(labels, idx, left, top, cw, ch):
@@ -299,6 +316,13 @@ def recolour(rgb):
                 and not _is_surround(bright_cc, w, h)):
             labels, idx, _, left, top, cw, ch = bright_cc
             keep = _fill_cc(labels, idx, left, top, cw, ch)
+            if _encloses_dark(keep, brightest, size):
+                out = _flip_channels(r, g, b, darkest, brightest, FLAT_CURVE, inplace=True)
+                _tint_badges(rgb, out, brightest, darkest)
+                page = _light_margin(darkest, need_edge=False)
+                if page is not None:
+                    cv2.copyTo(rgb, page, out)
+                return out, "flat"
             out = _flip_channels(r, g, b, darkest, brightest, PHONE_CURVE, inplace=True)
             # Also protect the full rectangle of the screen. Without this, grey
             # shadows of pop-up menus are flipped and turn black.
@@ -374,6 +398,12 @@ def _recolour_gray(gray):
                 and not _is_surround(bright_cc, w, h)):
             labels, idx, _, left, top, cw, ch = bright_cc
             keep = _fill_cc(labels, idx, left, top, cw, ch)
+            if _encloses_dark(keep, gray, size):
+                out = cv2.LUT(gray, _FLAT_GRAY_LUT)
+                page = _light_margin(gray, need_edge=False)
+                if page is not None:
+                    cv2.copyTo(gray, page, out)
+                return out, "flat"
             out = cv2.LUT(gray, _PHONE_GRAY_LUT)
             right = left + cw - 1
             inset = max(1, round(w * 0.017))

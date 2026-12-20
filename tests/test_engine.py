@@ -118,6 +118,7 @@ def test_real_samples_match_original_engine(name, monkeypatch):
     monkeypatch.setattr(pf, "_tint_badges", lambda *args: None)
     monkeypatch.setattr(pf, "_light_margin", lambda *args: None)
     monkeypatch.setattr(pf, "_is_surround", lambda *args: False)
+    monkeypatch.setattr(pf, "_encloses_dark", lambda *args: False)
     path = ROOT / "samples" / name
     if not path.exists():
         pytest.skip("no local sample")
@@ -276,3 +277,21 @@ def test_coloured_button_with_white_text_prints_light_with_dark_text():
     assert out[45, 510].min() > 150 and out[45, 510, 2] > out[45, 510, 0]  # light blue
     assert out[70, 600].max() < 80                                          # dark label
     assert out[200, 200].max() < 200                                        # line still flips dark
+
+
+def test_dark_slide_inside_a_light_page_between_dark_bars():
+    """A desktop screenshot: dark menu bar and dock, light web page, dark slide."""
+    rgb = np.full((700, 1000, 3), (246, 245, 242), np.uint8)
+    rgb[:60] = (40, 30, 60)                      # dark browser bar
+    rgb[640:] = (30, 30, 30)                     # dock
+    rgb[150:550, 300:900] = (10, 10, 14)         # the dark slide
+    rgb[300:310, 400:700] = (250, 250, 250)      # a white line on it
+    rgb[200:215, 50:200] = (20, 20, 20)          # dark text on the page
+    out, kind = pf.recolour(rgb.copy())
+    assert kind == "flat"
+    assert out[100, 100].min() > 240 and (out[100, 100] == rgb[100, 100]).all()  # page kept
+    assert out[400, 600].min() > 240             # slide made white
+    assert out[305, 500].max() < 60              # its white line printed dark
+    assert out[207, 120].max() < 60              # text on the page stays dark
+    gout, _ = pf._recolour_gray(rgb.min(axis=2).copy())
+    assert gout[400, 600] > 240 and gout[207, 120] < 60
